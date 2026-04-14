@@ -1,0 +1,373 @@
+<!DOCTYPE html>
+<html lang="pt-BR">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Bitcoin Dashboard</title>
+
+  <!-- Chart.js apenas — sem adapter de datas (eliminamos essa dependência) -->
+  <script src="https://cdn.jsdelivr.net/npm/chart.js@4.5.0/dist/chart.umd.min.js"></script>
+
+  <!-- Flatpickr -->
+  <link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/flatpickr/dist/flatpickr.min.css" />
+  <script src="https://cdn.jsdelivr.net/npm/flatpickr"></script>
+
+  <style>
+    *, *::before, *::after { box-sizing: border-box; margin: 0; padding: 0; }
+
+    :root {
+      --bg: #0d0d0d; --surface: #1a1a1a; --border: #2a2a2a;
+      --accent: #F7931A; --positive: #00c853; --negative: #ff1744;
+      --text: #e0e0e0; --muted: #888; --radius: 12px;
+    }
+
+    body { background: var(--bg); color: var(--text); font-family: 'Segoe UI', system-ui, sans-serif; min-height: 100vh; padding: 24px 16px 48px; }
+
+    header { display: flex; align-items: center; justify-content: space-between; flex-wrap: wrap; gap: 8px; margin-bottom: 32px; }
+    .logo { display: flex; align-items: center; gap: 12px; }
+    .logo-icon { width: 40px; height: 40px; background: var(--accent); border-radius: 50%; display: flex; align-items: center; justify-content: center; font-weight: 900; font-size: 20px; color: #fff; }
+    header h1 { font-size: 1.5rem; font-weight: 700; color: #fff; }
+    #ultima-atualizacao { font-size: 0.8rem; color: var(--muted); }
+
+    #cards { display: grid; grid-template-columns: repeat(auto-fit, minmax(200px, 1fr)); gap: 16px; margin-bottom: 40px; }
+    .card { background: var(--surface); border: 1px solid var(--border); border-radius: var(--radius); padding: 20px 24px; position: relative; overflow: hidden; }
+    .card::before { content: ''; position: absolute; top: 0; left: 0; right: 0; height: 3px; background: var(--accent); }
+    .card-label { font-size: 0.75rem; color: var(--muted); text-transform: uppercase; letter-spacing: 0.08em; margin-bottom: 8px; }
+    .card-value { font-size: 1.6rem; font-weight: 700; color: #fff; line-height: 1.2; }
+    .card-value.positivo { color: var(--positive); }
+    .card-value.negativo { color: var(--negative); }
+    .card-sub { font-size: 0.78rem; color: var(--muted); margin-top: 4px; }
+
+    section.grafico-section { background: var(--surface); border: 1px solid var(--border); border-radius: var(--radius); padding: 24px; margin-bottom: 24px; }
+    section.grafico-section h2 { font-size: 1rem; font-weight: 600; color: var(--accent); margin-bottom: 16px; }
+    .chart-wrapper { position: relative; width: 100%; height: 280px; }
+
+    .filtros { display: flex; flex-wrap: wrap; gap: 12px; align-items: flex-end; margin-bottom: 20px; }
+    .filtro-grupo { display: flex; flex-direction: column; gap: 4px; }
+    .filtro-grupo label { font-size: 0.75rem; color: var(--muted); text-transform: uppercase; letter-spacing: 0.06em; }
+    .filtro-grupo input { background: var(--bg); border: 1px solid var(--border); border-radius: 8px; color: var(--text); padding: 8px 12px; font-size: 0.9rem; width: 160px; cursor: pointer; }
+    .filtro-grupo input:focus { outline: none; border-color: var(--accent); }
+    .btn-buscar { background: var(--accent); color: #fff; border: none; border-radius: 8px; padding: 9px 20px; font-size: 0.9rem; font-weight: 600; cursor: pointer; transition: opacity 0.2s; }
+    .btn-buscar:hover { opacity: 0.85; }
+    .btn-buscar:disabled { opacity: 0.4; cursor: default; }
+
+    .estado { display: flex; align-items: center; justify-content: center; height: 200px; color: var(--muted); font-size: 0.9rem; gap: 10px; }
+    .spinner { width: 22px; height: 22px; border: 3px solid var(--border); border-top-color: var(--accent); border-radius: 50%; animation: spin 0.8s linear infinite; flex-shrink: 0; }
+    @keyframes spin { to { transform: rotate(360deg); } }
+    .erro-msg { color: var(--negative); font-size: 0.82rem; }
+
+    .flatpickr-calendar { background: var(--surface) !important; border-color: var(--border) !important; }
+    .flatpickr-day.selected { background: var(--accent) !important; border-color: var(--accent) !important; }
+    .flatpickr-day:hover { background: var(--border) !important; }
+
+    footer { text-align: center; margin-top: 40px; font-size: 0.75rem; color: var(--muted); }
+    footer a { color: var(--accent); text-decoration: none; }
+    footer a:hover { text-decoration: underline; }
+
+    @media (max-width: 480px) { .card-value { font-size: 1.3rem; } header h1 { font-size: 1.2rem; } }
+  </style>
+</head>
+<body>
+
+  <header>
+    <div class="logo">
+      <div class="logo-icon">&#8383;</div>
+      <h1>Bitcoin Dashboard</h1>
+    </div>
+    <span id="ultima-atualizacao">Carregando...</span>
+  </header>
+
+  <section id="cards">
+    <div class="card">
+      <div class="card-label">Preço Atual</div>
+      <div class="card-value" id="val-preco">—</div>
+      <div class="card-sub">BTC / USD</div>
+    </div>
+    <div class="card">
+      <div class="card-label">Variação 24h</div>
+      <div class="card-value" id="val-variacao">—</div>
+      <div class="card-sub" id="sub-variacao">em relação a ontem</div>
+    </div>
+    <div class="card">
+      <div class="card-label">Volume 24h</div>
+      <div class="card-value" id="val-volume">—</div>
+      <div class="card-sub">em USDT</div>
+    </div>
+    <div class="card">
+      <div class="card-label">Máx / Mín 24h</div>
+      <div class="card-value" id="val-max" style="font-size:1.1rem">—</div>
+      <div class="card-sub" id="val-min">—</div>
+    </div>
+  </section>
+
+  <section class="grafico-section">
+    <h2>Últimos 7 dias (por hora)</h2>
+    <div id="wrap-semanal" class="chart-wrapper">
+      <div class="estado"><div class="spinner"></div>&nbsp;Carregando...</div>
+    </div>
+  </section>
+
+  <section class="grafico-section">
+    <h2>Últimos 365 dias</h2>
+    <div id="wrap-anual" class="chart-wrapper">
+      <div class="estado"><div class="spinner"></div>&nbsp;Carregando...</div>
+    </div>
+  </section>
+
+  <section class="grafico-section">
+    <h2>Período personalizado</h2>
+    <div class="filtros">
+      <div class="filtro-grupo">
+        <label for="data-inicio">De</label>
+        <input type="text" id="data-inicio" placeholder="dd/mm/aaaa" readonly />
+      </div>
+      <div class="filtro-grupo">
+        <label for="data-fim">Até</label>
+        <input type="text" id="data-fim" placeholder="dd/mm/aaaa" readonly />
+      </div>
+      <button class="btn-buscar" id="btn-buscar">Buscar</button>
+    </div>
+    <div id="wrap-personalizado" class="chart-wrapper">
+      <div class="estado" style="font-size:0.85rem;">Selecione um período acima para ver o gráfico.</div>
+    </div>
+  </section>
+
+  <footer>
+    Dados fornecidos pela <a href="https://www.binance.com" target="_blank" rel="noopener">Binance Public API</a> &mdash; projeto educacional
+  </footer>
+
+  <script>
+    'use strict';
+
+    const BINANCE = 'https://api.binance.com/api/v3';
+    const SIMBOLO = 'BTCUSDT';
+    const PROXY   = 'https://corsproxy.io/?url=';
+    const DIA_MS  = 86_400_000;
+    let graficoPessoal = null;
+
+    // ── Fetch: tenta direto, cai no proxy se bloqueado ────────────
+    async function apiFetch(url) {
+      // Tentativa direta (funciona quando a API não bloqueia file://)
+      try {
+        const res = await fetch(url);
+        if (res.ok) return res.json();
+      } catch (_) { /* bloqueado pelo browser — tenta proxy */ }
+
+      // Proxy CORS: contorna restrições do protocolo file://
+      const res = await fetch(PROXY + encodeURIComponent(url));
+      if (!res.ok) throw new Error('HTTP ' + res.status);
+      return res.json();
+    }
+
+    // ── Formatadores ──────────────────────────────────────────────
+    const fmtUSD = new Intl.NumberFormat('en-US', { style: 'currency', currency: 'USD', minimumFractionDigits: 2 });
+    const moeda  = v => fmtUSD.format(v);
+    const volume = v => v >= 1e9 ? `$${(v/1e9).toFixed(1)}B` : v >= 1e6 ? `$${(v/1e6).toFixed(0)}M` : moeda(v);
+    const agoraBR = () => new Date().toLocaleString('pt-BR');
+
+    // ── Estados visuais ───────────────────────────────────────────
+    const showLoading = id => document.getElementById(id).innerHTML =
+      `<div class="estado"><div class="spinner"></div>&nbsp;Carregando...</div>`;
+
+    const showErro = (id, msg) => document.getElementById(id).innerHTML =
+      `<div class="estado"><div class="erro-msg">&#9888; ${msg}</div></div>`;
+
+    const showCanvas = (wId, cId) => document.getElementById(wId).innerHTML =
+      `<canvas id="${cId}" style="width:100%;height:100%"></canvas>`;
+
+    // ── Converter klines da Binance em labels + valores ───────────
+    // Usa strings de data em vez do eixo "time" do Chart.js
+    // (elimina a dependência do adapter dayjs que causava o erro)
+    function klinesToDataset(klines, mostrarHora) {
+      const labels = klines.map(k => {
+        const d = new Date(k[0]);
+        return mostrarHora
+          ? d.toLocaleString('pt-BR', { day: '2-digit', month: '2-digit', hour: '2-digit', minute: '2-digit' })
+          : d.toLocaleDateString('pt-BR', { day: '2-digit', month: '2-digit', year: '2-digit' });
+      });
+      const valores = klines.map(k => parseFloat(k[4])); // preço de fechamento
+      return { labels, valores };
+    }
+
+    // ── Criar gráfico ─────────────────────────────────────────────
+    function criarGrafico(canvasId, labels, valores) {
+      const ctx = document.getElementById(canvasId).getContext('2d');
+      return new Chart(ctx, {
+        type: 'line',
+        data: {
+          labels,
+          datasets: [{
+            data: valores,
+            borderColor: '#F7931A',
+            backgroundColor: 'rgba(247,147,26,0.10)',
+            borderWidth: 2,
+            pointRadius: 0,
+            fill: true,
+            tension: 0.3,
+          }]
+        },
+        options: {
+          responsive: true,
+          maintainAspectRatio: false,
+          interaction: { intersect: false, mode: 'index' },
+          scales: {
+            x: {
+              ticks: { color: '#888', maxTicksLimit: 8, maxRotation: 0 },
+              grid:  { color: 'rgba(255,255,255,0.05)' },
+            },
+            y: {
+              ticks: {
+                color: '#888',
+                callback: v => '$' + Number(v).toLocaleString('en-US'),
+              },
+              grid: { color: 'rgba(255,255,255,0.05)' },
+            }
+          },
+          plugins: {
+            legend: { display: false },
+            tooltip: {
+              callbacks: {
+                label: item => ' ' + moeda(item.parsed.y)
+              },
+              backgroundColor: '#1a1a1a',
+              borderColor: '#2a2a2a',
+              borderWidth: 1,
+              titleColor: '#aaa',
+              bodyColor: '#fff',
+            }
+          }
+        }
+      });
+    }
+
+    // ── Cards ─────────────────────────────────────────────────────
+    async function buscarDados24h() {
+      try {
+        const d = await apiFetch(`${BINANCE}/ticker/24hr?symbol=${SIMBOLO}`);
+        const preco  = parseFloat(d.lastPrice);
+        const varPct = parseFloat(d.priceChangePercent);
+        const varAbs = parseFloat(d.priceChange);
+
+        document.getElementById('val-preco').textContent = moeda(preco);
+
+        const elVar = document.getElementById('val-variacao');
+        const sinal = varPct >= 0 ? '+' : '';
+        elVar.textContent = `${sinal}${varPct.toFixed(2)}%`;
+        elVar.className   = 'card-value ' + (varPct >= 0 ? 'positivo' : 'negativo');
+
+        document.getElementById('sub-variacao').textContent =
+          `${sinal}${moeda(varAbs)} no dia`;
+        document.getElementById('val-volume').textContent =
+          volume(parseFloat(d.quoteVolume));
+        document.getElementById('val-max').textContent =
+          moeda(parseFloat(d.highPrice));
+        document.getElementById('val-min').textContent =
+          'Mín: ' + moeda(parseFloat(d.lowPrice));
+        document.getElementById('ultima-atualizacao').textContent =
+          'Última atualização: ' + agoraBR();
+      } catch (_) {
+        document.getElementById('ultima-atualizacao').textContent =
+          'Falha ao atualizar os dados.';
+      }
+    }
+
+    // ── Gráfico Semanal ───────────────────────────────────────────
+    async function buscarDadosSemanal() {
+      showLoading('wrap-semanal');
+      try {
+        const klines = await apiFetch(
+          `${BINANCE}/klines?symbol=${SIMBOLO}&interval=1h&limit=168`
+        );
+        const { labels, valores } = klinesToDataset(klines, true);
+        showCanvas('wrap-semanal', 'canvas-semanal');
+        criarGrafico('canvas-semanal', labels, valores);
+      } catch (e) {
+        showErro('wrap-semanal', 'Não foi possível carregar. Verifique sua conexão.');
+      }
+    }
+
+    // ── Gráfico Anual ─────────────────────────────────────────────
+    async function buscarDadosAnual() {
+      showLoading('wrap-anual');
+      try {
+        const klines = await apiFetch(
+          `${BINANCE}/klines?symbol=${SIMBOLO}&interval=1d&limit=365`
+        );
+        const { labels, valores } = klinesToDataset(klines, false);
+        showCanvas('wrap-anual', 'canvas-anual');
+        criarGrafico('canvas-anual', labels, valores);
+      } catch (e) {
+        showErro('wrap-anual', 'Não foi possível carregar. Verifique sua conexão.');
+      }
+    }
+
+    // ── Gráfico Personalizado ─────────────────────────────────────
+    async function buscarIntervaloPersonalizado(inicio, fim) {
+      showLoading('wrap-personalizado');
+      try {
+        const diffDias = (fim - inicio) / DIA_MS;
+        const intervalo = diffDias <= 7 ? '1h' : '1d';
+        const url = `${BINANCE}/klines?symbol=${SIMBOLO}&interval=${intervalo}` +
+                    `&startTime=${inicio.getTime()}&endTime=${fim.getTime()}&limit=1000`;
+        const klines = await apiFetch(url);
+        if (!klines.length) {
+          showErro('wrap-personalizado', 'Nenhum dado encontrado para o período.');
+          return;
+        }
+        const mostrarHora = intervalo === '1h';
+        const { labels, valores } = klinesToDataset(klines, mostrarHora);
+        showCanvas('wrap-personalizado', 'canvas-personalizado');
+        if (graficoPessoal) graficoPessoal.destroy();
+        graficoPessoal = criarGrafico('canvas-personalizado', labels, valores);
+      } catch (e) {
+        showErro('wrap-personalizado', 'Não foi possível carregar. Verifique sua conexão.');
+      }
+    }
+
+    // ── Flatpickr ─────────────────────────────────────────────────
+    function inicializarFlatpickr() {
+      try {
+        const opts = { dateFormat: 'd/m/Y', maxDate: 'today', disableMobile: true };
+        flatpickr('#data-inicio', opts);
+        flatpickr('#data-fim',    opts);
+      } catch (_) { /* inputs funcionam como texto se flatpickr falhar */ }
+    }
+
+    // ── Botão Buscar ──────────────────────────────────────────────
+    function configurarBotaoBuscar() {
+      document.getElementById('btn-buscar').addEventListener('click', () => {
+        const parseData = str => {
+          if (!str) return null;
+          const [d, m, a] = str.split('/');
+          return new Date(+a, +m - 1, +d);
+        };
+        const inicio = parseData(document.getElementById('data-inicio').value);
+        const fim    = parseData(document.getElementById('data-fim').value);
+
+        if (!inicio || !fim)             { alert('Preencha as duas datas antes de buscar.'); return; }
+        if (fim <= inicio)               { showErro('wrap-personalizado', 'A data inicial deve ser anterior à data final.'); return; }
+        if ((fim - inicio) / DIA_MS < 2) { showErro('wrap-personalizado', 'Selecione um intervalo de pelo menos 2 dias.'); return; }
+
+        const fimDoDia = new Date(fim);
+        fimDoDia.setHours(23, 59, 59, 999);
+
+        const btn = document.getElementById('btn-buscar');
+        btn.disabled = true;
+        buscarIntervaloPersonalizado(inicio, fimDoDia).finally(() => { btn.disabled = false; });
+      });
+    }
+
+    // ── Inicializar ───────────────────────────────────────────────
+    function inicializar() {
+      inicializarFlatpickr();
+      configurarBotaoBuscar();
+      buscarDados24h();
+      buscarDadosSemanal();
+      buscarDadosAnual();
+      setInterval(buscarDados24h, 60_000);
+    }
+
+    document.addEventListener('DOMContentLoaded', inicializar);
+  </script>
+</body>
+</html>

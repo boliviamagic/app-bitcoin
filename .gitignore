@@ -1,0 +1,19 @@
+# Sistema operacional
+.DS_Store
+Thumbs.db
+desktop.ini
+
+# Editor
+.vscode/
+.idea/
+*.swp
+*.swo
+
+# Variáveis de ambiente (nunca enviar ao repositório)
+.env
+.env.local
+.env.*.local
+
+# Logs
+*.log
+npm-debug.log*
